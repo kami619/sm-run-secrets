@@ -1,0 +1,12 @@
+# Local ops (UUIDs, org-specific) — not published
+BITWARDEN_OPENCODE.md
+CREDENTIALS_EVOLUTION.md
+Day2_Ops.md
+/sm-run.sh
+/debug_env_persistence.sh
+blog/
+
+# Python build
+__pycache__/
+.venv/
+venv/

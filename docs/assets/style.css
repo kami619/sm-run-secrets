@@ -1,0 +1,152 @@
+:root {
+  --bg: #f8f7f4;
+  --fg: #1a1a1a;
+  --muted: #5c5c5c;
+  --accent: #0b5fff;
+  --border: #ddd9d0;
+  --code-bg: #eeeae2;
+  --header-bg: #12151a;
+  --header-fg: #f4f2ee;
+  --max: 44rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 18px;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  line-height: 1.65;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+.wrap {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.site-header {
+  background: var(--header-bg);
+  color: var(--header-fg);
+  padding: 2.5rem 0 2rem;
+  margin-bottom: 2rem;
+}
+
+.site-header h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
+
+.lede {
+  margin: 0;
+  color: #c8c4bc;
+  font-size: 0.95rem;
+}
+
+.site-footer {
+  margin-top: 3rem;
+  padding: 2rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.article h2 {
+  margin-top: 2.25rem;
+  font-size: 1.35rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.35rem;
+}
+
+.article h3 {
+  margin-top: 1.5rem;
+  font-size: 1.1rem;
+}
+
+.article p,
+.article li {
+  color: #2a2a2a;
+}
+
+.article a {
+  color: var(--accent);
+}
+
+.article table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin: 1.25rem 0;
+}
+
+.article th,
+.article td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.65rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.article th {
+  background: #ebe7de;
+}
+
+.article code {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 0.88em;
+  background: var(--code-bg);
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+}
+
+.article pre {
+  background: #1e2228;
+  color: #e8e6e3;
+  padding: 1rem 1.1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.article pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.mermaid {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1.25rem 0;
+}
+
+@media (max-width: 600px) {
+  html {
+    font-size: 16px;
+  }
+
+  .article table {
+    font-size: 0.8rem;
+  }
+}
