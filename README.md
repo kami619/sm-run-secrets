@@ -4,7 +4,9 @@ Static guide and scripts for **Bitwarden Secrets Manager** + **GNOME Keyring** +
 
 ## Read online
 
-GitHub Pages: **https://kami619.github.io/sm-run-secrets/** (after first Pages deploy)
+GitHub Pages: **https://kami619.github.io/sm-run-secrets/**
+
+On push to `main`, [.github/workflows/pages.yml](.github/workflows/pages.yml) builds `site/article.md` and deploys `docs/`. In repo **Settings → Pages**, set **Source** to **GitHub Actions** (one-time).
 
 ## Build the site locally
 
@@ -16,7 +18,7 @@ python3 scripts/build_site.py
 # open docs/index.html
 ```
 
-GitHub Pages serves the [`docs/`](docs/) directory on the default branch.
+CI deploys the built [`docs/`](docs/) tree; committed `docs/index.html` is optional but kept for local preview.
 
 ## Contents (published)
 
