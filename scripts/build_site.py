@@ -49,8 +49,8 @@ def wrap_document(body: str) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Bitwarden Secrets Manager, keyring bootstrap, and sm-run: honest credential delivery for coding agents on Linux." />
-  <title>Secrets for coding agents without safety theatre</title>
+  <meta name="description" content="Bitwarden Secrets Manager, a keyring bootstrap, and sm-run: credential delivery for local coding agents on Linux." />
+  <title>Practical credential delivery for local coding agents on Linux</title>
   <link rel="stylesheet" href="assets/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>" />
 </head>
@@ -58,7 +58,7 @@ def wrap_document(body: str) -> str:
   <header class="site-header">
     <div class="wrap">
       <p class="eyebrow">Credential delivery</p>
-      <h1>Secrets for coding agents without safety theatre</h1>
+      <h1>Practical credential delivery for local coding agents on Linux</h1>
       <p class="lede">Bitwarden SM · GNOME Keyring · <code>sm-run</code></p>
     </div>
   </header>
@@ -70,10 +70,6 @@ def wrap_document(body: str) -> str:
       <p>Static site — <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
     </div>
   </footer>
-  <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-    mermaid.initialize({{ startOnLoad: true, theme: 'neutral' }});
-  </script>
 </body>
 </html>
 """

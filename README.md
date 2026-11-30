@@ -1,4 +1,4 @@
-# Secrets for coding agents (without safety theatre)
+# Practical credential delivery for local coding agents on Linux
 
 Static guide and scripts for **Bitwarden Secrets Manager** + **GNOME Keyring** + [`sm-run`](docs/files/sm-run.sh) on Linux.
 

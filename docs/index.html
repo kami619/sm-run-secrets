@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Bitwarden Secrets Manager, keyring bootstrap, and sm-run: honest credential delivery for coding agents on Linux." />
-  <title>Secrets for coding agents without safety theatre</title>
+  <meta name="description" content="Bitwarden Secrets Manager, a keyring bootstrap, and sm-run: credential delivery for local coding agents on Linux." />
+  <title>Practical credential delivery for local coding agents on Linux</title>
   <link rel="stylesheet" href="assets/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>" />
 </head>
@@ -12,109 +12,87 @@
   <header class="site-header">
     <div class="wrap">
       <p class="eyebrow">Credential delivery</p>
-      <h1>Secrets for coding agents without safety theatre</h1>
+      <h1>Practical credential delivery for local coding agents on Linux</h1>
       <p class="lede">Bitwarden SM · GNOME Keyring · <code>sm-run</code></p>
     </div>
   </header>
   <main class="wrap article">
-    <p>You deleted the <code>export JIRA_API_TOKEN=…</code> line from <code>~/.bashrc</code> three days ago. <code>printenv</code> still shows the token.</p>
-<p>That failure mode is boring until you start running coding agents and IDEs that inherit your whole session. Putting API keys in shell profiles felt convenient. On a Linux desktop with GNOME it is also <strong>sticky</strong>: login-time exports get captured into <code>systemd --user</code> and passed through the session into every new terminal, long after the file on disk is clean.</p>
-<p>The fix is not “use a password manager instead of bashrc” and call it a day. It is <strong>credential delivery</strong>: one bootstrap identity on the machine, secrets fetched at runtime, injected only into the processes that need them—and an honest list of what that does <em>not</em> protect.</p>
-<p>This pattern uses <strong>Bitwarden Secrets Manager (SM)</strong>, the <code>bws</code> CLI, <strong>GNOME Keyring</strong> (or any <code>libsecret</code> keyring), and a single wrapper script called <code>sm-run</code>. It works for any tool that reads standard environment variables—IDEs, CLIs, or local agents. The same shape appears across Doppler, 1Password <code>op run</code>, HashiCorp Vault Agent, and cloud workload identity; we map those parallels below.</p>
-<hr>
-<h2 id="what-we-are-actually-solving">What we are actually solving</h2>
+    <p>Delete an <code>export JIRA_API_TOKEN=...</code> line from <code>~/.bashrc</code> and wait three days. Run <code>printenv</code> and the token is often still there.</p>
+<p>On Linux workstations running GNOME, login-time exports get captured into <code>systemd --user</code>. The session passes those variables into every new terminal long after you clean the file on disk. This gets risky fast when you run local coding agents and IDEs that inherit your entire session environment.</p>
+<p>Simply moving keys into a password manager does not fix session inheritance. You need credential delivery: one bootstrap identity on the workstation, and secrets fetched at runtime only for the processes that need them.</p>
+<p>This pattern uses Bitwarden Secrets Manager (SM), the <code>bws</code> CLI, and GNOME Keyring (<code>libsecret</code>) through a wrapper called <code>sm-run</code>. It works for any local agent, IDE, or CLI that reads standard environment variables.</p>
+<h2 id="what-this-solves-and-what-it-does-not">What this solves (and what it does not)</h2>
+<p>Security theatre is the gap between a threat model and daily habits. <code>printenv | grep</code> rituals, or injecting an entire vault project into one IDE for a week, do not keep secrets safe. Any process running as your user can also read an unlocked GNOME Keyring with <code>secret-tool lookup</code>.</p>
 <table>
 <thead>
 <tr>
 <th>In scope</th>
-<th>Out of scope (do not pretend otherwise)</th>
+<th>Out of scope</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Stop long-lived API keys in shell profile and <code>systemd --user</code> session env</td>
-<td>Stop malware running as <strong>your</strong> Unix user</td>
+<td>Stopping long-lived API keys in shell profiles and <code>systemd --user</code></td>
+<td>Stopping malware running as your Unix user</td>
 </tr>
 <tr>
-<td>One bootstrap credential on the laptop (machine-account token in keyring)</td>
-<td>Per-app ACLs on a single-user workstation</td>
+<td>Storing one bootstrap machine-account token in the OS keyring</td>
+<td>Enforcing per-app ACLs on a single-user workstation</td>
 </tr>
 <tr>
-<td>Deliver chosen <strong>project</strong> secrets only to chosen child processes</td>
-<td>Stop an <strong>authorized</strong> agent from using tokens you injected on purpose</td>
+<td>Delivering chosen project secrets only to specific child processes</td>
+<td>Stopping an authorized agent from using tokens you gave it</td>
 </tr>
 <tr>
-<td>Rotate in the vault; restart consumers</td>
-<td>Laptop-side “rollback” artifacts</td>
+<td>Rotating secrets in the vault and restarting consumers</td>
+<td>Managing local rollback files on the laptop</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Safety theatre</strong> is the gap between that table and what you practice daily: ritual <code>printenv</code> greps, moving keys to a “secure” vault while injecting the <strong>entire project</strong> into one IDE for a week, or treating the keyring as if only your launcher can read it (any process as you, while the keyring is unlocked, can call <code>secret-tool lookup</code>).</p>
-<hr>
-<h2 id="the-pattern-in-one-picture">The pattern in one picture</h2>
-<div class="mermaid">
-flowchart LR
-  subgraph vault [Bitwarden SM]
-    MA[Machine account token]
-    P[Project secrets]
-  end
-  subgraph host [Linux laptop]
-    KR[GNOME Keyring]
-    SR[sm-run.sh]
-    CHILD[IDE / agent / script]
-  end
-  MA -.->|store once| KR
-  KR -->|lookup per launch| SR
-  SR -->|bws run --no-inherit-env| CHILD
-  P -->|fetch at runtime| SR
-</div>
-
+<h2 id="how-the-architecture-works">How the architecture works</h2>
 <p>Three layers:</p>
 <ol>
-<li><strong>Bootstrap</strong> — SM machine-account access token (<code>0.…</code>), stored in the keyring, never in <code>~/.bashrc</code>.</li>
-<li><strong>Scope</strong> — An SM <strong>project</strong> (a bundle of secrets). <code>bws run</code> injects <strong>all</strong> secrets in that project into the child. Size projects as capability bundles, not junk drawers.</li>
-<li><strong>Delivery</strong> — <code>sm-run</code> → <code>bws run --no-inherit-env</code> → your command. Parent shell and siblings stay without app secrets; stale exports from an old bashrc migration do not merge into the child.</li>
+<li><strong>Bootstrap.</strong> Store one Bitwarden SM machine-account token (<code>0....</code>) in GNOME Keyring. Never put it in <code>~/.bashrc</code>.</li>
+<li><strong>Scope.</strong> Group secrets into small SM projects by capability. <code>bws run</code> injects every secret from a project into the child process. Keep projects small.</li>
+<li><strong>Delivery.</strong> Launch tools through <code>sm-run</code>, which calls <code>bws run --no-inherit-env</code>. The parent shell stays clean, and stale <code>systemd --user</code> exports do not leak into the child.</li>
 </ol>
-<p>On <code>bws</code> 2.1.x, <strong>project keys</strong> (e.g. <code>JIRA_API_TOKEN</code>) appear in the child, while <strong><code>BWS_ACCESS_TOKEN</code> does not</strong>—the CLI consumes the bootstrap token without handing it to the app.</p>
-<hr>
-<h2 id="why-child-only-is-not-enough">Why “child only” is not enough</h2>
-<p>Moving from bashrc to <code>bws run</code> fixes session-wide inheritance. It can <strong>increase</strong> blast radius if you point a long-lived agent IDE at a fat project: every secret in that project sits in process memory, in agent context, and in any subprocess that dumps the environment.</p>
-<p>Containment that actually matters:</p>
-<ol>
-<li><strong>No app secrets in profile, <code>environment.d</code>, or IDE dotfiles.</strong></li>
-<li><strong>Split SM projects by trust zone</strong> (e.g. <code>agents-dev</code> vs <code>break-glass-admin</code>).</li>
-<li><strong><code>--no-inherit-env</code></strong> so ghosts from <code>systemd --user</code> do not ride along.</li>
-<li><strong>No <code>eval "$(bws secret get …)"</code></strong>—that puts secrets back in your interactive shell.</li>
-<li><strong>Restart consumers after rotation</strong> (<code>bws run</code> children keep old values until exit).</li>
-<li><strong>Optional:</strong> separate Linux user, VM, or remote ephemeral dev—when the agent is not fully trusted.</li>
-</ol>
-<hr>
-<h2 id="one-time-setup">One-time setup</h2>
-<h3 id="install-bws-linux">Install <code>bws</code> (Linux)</h3>
+<p>On <code>bws</code> 2.1.x, project keys such as <code>JIRA_API_TOKEN</code> appear in the child process. <code>BWS_ACCESS_TOKEN</code> does not: the CLI consumes the bootstrap token and does not pass it down.</p>
+<h2 id="containment-rules-that-matter">Containment rules that matter</h2>
+<p>Fixing session inheritance is only half the job. A long-lived agent pointed at a large secret project still holds every key in process memory and in agent context.</p>
+<ul>
+<li>Keep app secrets out of shell profiles, <code>environment.d</code>, and IDE dotfiles.</li>
+<li>Split SM projects by trust zone (<code>agents-dev</code> versus <code>break-glass-admin</code>).</li>
+<li>Always pass <code>--no-inherit-env</code> so old <code>systemd --user</code> variables stay out.</li>
+<li>Never run <code>eval "$(bws secret get ...)"</code>. That dumps secrets back into your interactive shell.</li>
+<li>Restart child processes after rotating a secret in the vault. <code>bws run</code> children keep the values they started with.</li>
+<li>Use a separate Linux user or a VM when you do not fully trust the agent.</li>
+</ul>
+<h2 id="one-time-workstation-setup">One-time workstation setup</h2>
+<h3 id="1-install-the-bws-cli">1. Install the <code>bws</code> CLI</h3>
 <pre><code class="language-bash">curl https://bws.bitwarden.com/install | sh
 bws --version
 </code></pre>
-<p>Pin versions or verify checksums if supply-chain matters to you; on a personal dev laptop many teams accept the vendor install script after reviewing it once.</p>
-<h3 id="vault-bitwarden-admin">Vault (Bitwarden admin)</h3>
+<p>Pin the version or verify the install script if your team requires a supply-chain check.</p>
+<h3 id="2-configure-bitwarden-sm">2. Configure Bitwarden SM</h3>
 <ol>
-<li>Organization → <strong>Secrets Manager</strong> → <strong>Machine accounts</strong> → create e.g. <code>laptop-agents</code>.</li>
-<li>Grant <strong>Can read</strong> on exactly the project that agent tools need.</li>
-<li>Copy the access token (<code>0.…</code>).</li>
+<li>Go to <strong>Organization → Secrets Manager → Machine accounts</strong> and create an account such as <code>laptop-agents</code>.</li>
+<li>Grant <strong>Can read</strong> only on the project that agent needs.</li>
+<li>Copy the generated access token.</li>
 </ol>
-<h3 id="keyring-once-per-laptop">Keyring (once per laptop)</h3>
+<h3 id="3-save-the-token-in-gnome-keyring">3. Save the token in GNOME Keyring</h3>
 <pre><code class="language-bash">secret-tool store --label=&quot;bws laptop-agents&quot; service bws account laptop-agents
 # paste token when prompted
 </code></pre>
-<p>Use one <code>service</code> / <code>account</code> pair everywhere in scripts and docs—mixed names are a common silent break.</p>
-<h3 id="optional-config-no-secrets">Optional config (no secrets)</h3>
-<p><code>~/.config/creds/sm.env</code> (mode <code>0600</code>):</p>
+<p>Use one <code>service</code> and <code>account</code> pair in every script. Mixed names fail silently at lookup time.</p>
+<h3 id="4-optional-config-no-secrets">4. Optional config (no secrets)</h3>
+<p>Create <code>~/.config/creds/sm.env</code> with mode <code>0600</code>. The launcher sources this file as shell, so use <code>KEY=value</code> with no spaces around <code>=</code>:</p>
 <pre><code class="language-bash">BWS_KEYRING_ACCOUNT=laptop-agents
 BWS_PROJECT_ID=&lt;your-project-uuid&gt;
 </code></pre>
-<h3 id="the-launcher-sm-runsh">The launcher: <code>sm-run.sh</code></h3>
-<p>Install to <code>~/.local/bin/sm-run</code> (<a href="files/sm-run.sh">download a generic copy</a>):</p>
+<h2 id="the-launcher-sm-run">The launcher: <code>sm-run</code></h2>
+<p>Save this to <code>~/.local/bin/sm-run</code> and run <code>chmod +x</code> on it. A copy is also <a href="files/sm-run.sh">available here</a>.</p>
 <pre><code class="language-bash">#!/usr/bin/env bash
-# sm-run.sh — run a command with Bitwarden SM project secrets (child only).
+# sm-run — run a command with Bitwarden SM project secrets (child only).
 set -euo pipefail
 
 BWS_KEYRING_SERVICE=&quot;${BWS_KEYRING_SERVICE:-bws}&quot;
@@ -139,198 +117,144 @@ token=&quot;$(secret-tool lookup &quot;service&quot; &quot;$BWS_KEYRING_SERVICE&
 exec env BWS_ACCESS_TOKEN=&quot;$token&quot; \
   bws run --no-inherit-env --project-id &quot;$BWS_PROJECT_ID&quot; -- &quot;$@&quot;
 </code></pre>
-<p>Optional <code>~/.bashrc</code> helper (still <strong>no</strong> exported secrets):</p>
+<p>To run <code>bws</code> admin commands without exporting the token into the session, add this to <code>~/.bashrc</code>:</p>
 <pre><code class="language-bash">bws() { BWS_ACCESS_TOKEN=&quot;$(secret-tool lookup service bws account laptop-agents)&quot; command bws &quot;$@&quot;; }
 </code></pre>
-<hr>
-<h2 id="daily-use">Daily use</h2>
+<h2 id="daily-usage-and-debugging">Daily usage and debugging</h2>
 <pre><code class="language-bash"># Child sees project env; parent does not
 sm-run -- your-agent-or-ide &quot;$@&quot;
 
-# Sanity check
+# Quick sanity check
 sm-run -- bash -c 'test -n &quot;${JIRA_API_TOKEN:-}&quot; &amp;&amp; echo child: ok'
 printenv JIRA_API_TOKEN || echo &quot;parent: unset (expected)&quot;
 </code></pre>
-<p><strong>IDE wrapper</strong> (example):</p>
+<p>To launch an IDE from a desktop menu, point the <code>.desktop</code> file <code>Exec=</code> line at a small wrapper:</p>
 <pre><code class="language-bash">#!/usr/bin/env bash
 exec sm-run -- /path/to/your-ide &quot;$@&quot;
 </code></pre>
-<p>Point desktop <code>Exec=</code> at that wrapper if you launch from the app menu.</p>
-<p><strong>Admin/debug</strong> — list or inspect without splashing secrets into scrollback:</p>
+<p>When debugging, do not print secret values into scrollback. <code>secret-tool search service bws</code> prints the token in plain text. Check length instead:</p>
 <pre><code class="language-bash">bws secret list &quot;&lt;your-project-uuid&gt;&quot;
 bws secret get &quot;&lt;secret-uuid&gt;&quot; --output json | jq -r '.value | length'
+secret-tool lookup service bws account laptop-agents | wc -c
 </code></pre>
-<p>Never use <code>secret-tool search service bws</code> for debugging (it prints values). Prefer <code>lookup | wc -c</code> for “token present” checks.</p>
-<hr>
-<h2 id="secret-lifecycle-minimal-ceremony">Secret lifecycle (minimal ceremony)</h2>
-<p><strong>Principle:</strong> the vault is the only control plane. The laptop holds the machine token and launcher config—never individual API keys in dotfiles.</p>
+<h2 id="cleaning-up-old-systemd-ghosts">Cleaning up old systemd ghosts</h2>
+<p>If tokens were exported from <code>~/.bashrc</code> at login, the current GNOME session can still hold them in <code>systemd --user</code>. Clear them once during migration:</p>
+<pre><code class="language-bash">systemctl --user unset-environment JIRA_API_TOKEN MY_API_KEY
+dbus-update-activation-environment --unset=JIRA_API_TOKEN 2&gt;/dev/null || true
+unset JIRA_API_TOKEN MY_API_KEY
+</code></pre>
+<p>Confirm the session is clean without printing values:</p>
+<pre><code class="language-bash">systemctl --user show-environment | grep -E 'JIRA|MY_' || echo &quot;systemd: clean&quot;
+</code></pre>
+<p>For a one-time, redacted walk of the shell, <code>/proc</code>, and startup files, use <a href="files/debug_env_persistence.sh">debug_env_persistence.sh</a>. That is a migration aid, not a daily control.</p>
+<h2 id="secret-lifecycle">Secret lifecycle</h2>
+<p>The vault is the only control plane. The laptop holds the bootstrap token and a project id.</p>
 <table>
 <thead>
 <tr>
 <th>Event</th>
-<th>You do</th>
-<th>You do <em>not</em> do</th>
+<th>Do this</th>
+<th>Avoid this</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>New key for an agent</td>
-<td>Add secret to the <strong>right</strong> SM project</td>
-<td><code>export</code> in bashrc “temporarily”</td>
+<td>Add the secret to the right SM project</td>
+<td>A temporary <code>export</code> in <code>~/.bashrc</code></td>
 </tr>
 <tr>
 <td>Rotate a secret</td>
-<td>Edit in vault → restart <code>sm-run</code> children</td>
-<td>Re-paste into <code>.env</code> / IDE settings</td>
+<td>Update the vault and restart <code>sm-run</code> processes</td>
+<td>Pasting new values into <code>.env</code> or IDE settings</td>
 </tr>
 <tr>
 <td>Rollback</td>
-<td>Restore previous value in vault (backup / provider) → restart</td>
-<td>Git revert on local env files</td>
+<td>Restore the previous value in the vault and restart</td>
+<td><code>git revert</code> on local env files</td>
 </tr>
 <tr>
 <td>Rotate machine token</td>
-<td>Regenerate in vault → <code>secret-tool store</code> once</td>
-<td>Scatter token in many scripts</td>
+<td>Regenerate in SM and run <code>secret-tool store</code> once</td>
+<td>Copying the token into multiple scripts</td>
 </tr>
 <tr>
 <td>Lost laptop</td>
-<td>Revoke/delete machine account → <code>secret-tool clear</code></td>
-<td>Assume bashrc cleanup was enough</td>
+<td>Revoke or delete the machine account, then <code>secret-tool clear</code></td>
+<td>Assuming local file deletion is enough</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Restart rule:</strong> rotation is vault change + exit the long-lived process. No host file edits.</p>
-<hr>
-<h2 id="migrating-off-bashrc-the-systemd-ghost">Migrating off bashrc: the systemd ghost</h2>
-<p>If tokens were exported at <strong>login</strong>, GNOME-based sessions may keep them in <code>systemctl --user show-environment</code> until you unset them or log out.</p>
-<p>Cleanup (adjust variable names):</p>
-<pre><code class="language-bash">systemctl --user unset-environment JIRA_API_TOKEN MY_API_KEY
-dbus-update-activation-environment --unset=JIRA_API_TOKEN 2&gt;/dev/null || true
-unset JIRA_API_TOKEN MY_API_KEY
-</code></pre>
-<p>For a structured, redacted diagnosis (presence only, not values), use a small helper script that walks shell, <code>/proc</code>, <code>systemd --user</code>, and startup files—useful once during migration, not as a daily security ritual. <a href="files/debug_env_persistence.sh">Download <code>debug_env_persistence.sh</code></a>.</p>
-<p>Verification without leaking material:</p>
-<pre><code class="language-bash">systemctl --user show-environment | grep -E 'JIRA|MY_' || echo &quot;systemd: clean&quot;
-secret-tool lookup service bws account laptop-agents | wc -c
-</code></pre>
-<hr>
-<h2 id="how-this-maps-to-industry-standard-patterns">How this maps to industry-standard patterns</h2>
-<p>Different products, same job: <strong>identity → run wrapper → materialize secrets for one process tree</strong>.</p>
+<h2 id="where-this-fits-with-other-tools">Where this fits with other tools</h2>
+<p>Same job everywhere: authenticate once, wrap the process, materialize secrets only for that process tree.</p>
 <table>
 <thead>
 <tr>
-<th>Pattern</th>
-<th>Bootstrap</th>
+<th>Tool / pattern</th>
+<th>Bootstrap identity</th>
 <th>Delivery</th>
-<th>Typical home</th>
+<th>Best fit</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Bitwarden SM + <code>bws run</code></strong> (this post)</td>
-<td>Machine token</td>
+<td>Bitwarden SM (<code>sm-run</code>)</td>
+<td>Machine token in keyring</td>
 <td><code>bws run --no-inherit-env</code></td>
-<td>Solo dev, local agents</td>
+<td>Individual devs and local agents</td>
 </tr>
 <tr>
-<td><strong>1Password / <code>op run</code></strong></td>
-<td>Service account / session</td>
+<td>1Password CLI</td>
+<td>Service account or user session</td>
 <td><code>op run --</code></td>
 <td>Same model, different CLI</td>
 </tr>
 <tr>
-<td><strong>Doppler / Infisical</strong></td>
+<td>Doppler / Infisical</td>
 <td>Project token or OIDC</td>
 <td><code>doppler run --</code></td>
-<td>Teams, many apps, CI</td>
+<td>Teams and CI</td>
 </tr>
 <tr>
-<td><strong>Vault Agent</strong></td>
-<td>AppRole / K8s auth</td>
-<td>Templates + <code>exec</code></td>
-<td>Servers, dynamic TTL</td>
+<td>HashiCorp Vault Agent</td>
+<td>AppRole or Kubernetes auth</td>
+<td>Templates and <code>exec</code></td>
+<td>Servers, short-lived credentials</td>
 </tr>
 <tr>
-<td><strong>Cloud workload identity</strong></td>
-<td>None on host</td>
-<td>SDK / OIDC</td>
-<td>CI, cloud runtimes</td>
+<td>Cloud workload identity</td>
+<td>None on the host (OIDC)</td>
+<td>SDK or CLI session</td>
+<td>CI and cloud runtimes</td>
 </tr>
 <tr>
-<td><strong>SOPS + age</strong></td>
-<td>Age key in keyring</td>
+<td>SOPS + age</td>
+<td>Age key in the keyring</td>
 <td>Decrypt at use time</td>
-<td>Repo-bound config</td>
+<td>Non-production config in git</td>
 </tr>
 <tr>
-<td><strong>systemd <code>LoadCredential=</code></strong></td>
-<td>Unit path</td>
-<td>FD to service</td>
-<td>Daemons, not IDEs</td>
+<td>systemd <code>LoadCredential=</code></td>
+<td>Path named by the unit</td>
+<td>File descriptor to the service</td>
+<td>System daemons</td>
 </tr>
 <tr>
-<td><strong>External Secrets (K8s)</strong></td>
+<td>Kubernetes External Secrets</td>
 <td>Cluster identity</td>
-<td>Operator → Secret</td>
-<td>Pods at runtime</td>
+<td>Operator syncs a Secret</td>
+<td>Pods</td>
 </tr>
 </tbody>
 </table>
-<p><strong>When to graduate:</strong></p>
+<p>Do not share a laptop keyring setup across a team. When CI or shared environments show up, move them to OIDC workload identity or Vault so credentials are short-lived and access is audited. Use SOPS when the thing in git is encrypted config, and keep API keys in a secrets manager.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
 <ul>
-<li>More people and CI → OIDC and project tokens (Doppler-style) or cloud IAM, not more keyring entries per developer.</li>
-<li>Need dynamic credentials and per-access audit → Vault or cloud SM with workload identity, not static env injection.</li>
-<li>Non-prod config in git → SOPS; keep API keys in SM.</li>
+<li><strong>One project for every key.</strong> Every <code>sm-run</code> consumer receives the whole project. Scope projects to a task or trust zone.</li>
+<li><strong><code>eval</code> or <code>secret get --output env</code> in an interactive shell.</strong> Secrets land back in the parent session. Run the process under <code>sm-run</code>.</li>
+<li><strong><code>export BWS_ACCESS_TOKEN</code> in the profile.</strong> The bootstrap token becomes session-wide. Look it up per invocation.</li>
+<li><strong>Treating child isolation as exfiltration protection.</strong> An authorized agent can use what you injected. Isolate untrusted agents, and split read and write access across machine accounts and projects.</li>
 </ul>
-<hr>
-<h2 id="anti-patterns-we-stepped-on">Anti-patterns we stepped on</h2>
-<table>
-<thead>
-<tr>
-<th>Trap</th>
-<th>Why it hurts</th>
-<th>Instead</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>One big project for “all my keys”</td>
-<td>Every <code>sm-run</code> consumer gets the union set</td>
-<td>Smallest project per launcher</td>
-</tr>
-<tr>
-<td><code>eval</code> / <code>secret get --output env</code> in workflow</td>
-<td>Secrets in interactive shell again</td>
-<td><code>sm-run</code> only</td>
-</tr>
-<tr>
-<td><code>export BWS_ACCESS_TOKEN</code> in profile</td>
-<td>Session-wide bootstrap</td>
-<td><code>env BWS_ACCESS_TOKEN=… bws …</code> per call</td>
-</tr>
-<tr>
-<td>“Child only” = “agent can’t exfil”</td>
-<td>You <strong>want</strong> the child to see API env</td>
-<td>Trust zones, restart, isolation when needed</td>
-</tr>
-<tr>
-<td>Daily <code>printenv</code> performance</td>
-<td>Theatre without changing inheritance</td>
-<td>Fix delivery once; verify on migration</td>
-</tr>
-</tbody>
-</table>
-<hr>
-<h2 id="summary">Summary</h2>
-<ol>
-<li><strong>Do not</strong> store API keys in shell startup files on modern Linux desktops—they leak into <code>systemd --user</code> and every app you open.</li>
-<li><strong>Do</strong> store one SM machine-account token in the OS keyring and fetch project secrets at launch.</li>
-<li><strong>Do</strong> inject with <code>bws run --no-inherit-env</code> via a single launcher (<code>sm-run</code>) so UX stays simple and flags stay consistent.</li>
-<li><strong>Size</strong> SM projects for blast radius; <strong>rotate</strong> in the vault and restart consumers; <strong>don’t</strong> pretend the keyring is an app firewall.</li>
-<li><strong>Recognize</strong> the same pattern in the rest of the industry—so when the team or CI outgrows a laptop wrapper, you know which direction to grow.</li>
-</ol>
-<hr>
 <h2 id="downloads">Downloads</h2>
 <table>
 <thead>
@@ -342,25 +266,21 @@ secret-tool lookup service bws account laptop-agents | wc -c
 <tbody>
 <tr>
 <td><a href="files/sm-run.sh">sm-run.sh</a></td>
-<td>Launcher: keyring → <code>bws run --no-inherit-env</code></td>
+<td>Keyring lookup, then <code>bws run --no-inherit-env</code></td>
 </tr>
 <tr>
 <td><a href="files/debug_env_persistence.sh">debug_env_persistence.sh</a></td>
-<td>One-time migration check (masked output)</td>
+<td>One-time migration check; output is masked</td>
 </tr>
 </tbody>
 </table>
 <hr>
-<p><em>License: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> — attribute and link back if you fork the pattern.</em></p>
+<p><em>License: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</em></p>
   </main>
   <footer class="site-footer">
     <div class="wrap">
       <p>Static site — <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
     </div>
   </footer>
-  <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-    mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
-  </script>
 </body>
 </html>
