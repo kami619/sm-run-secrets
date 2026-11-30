@@ -49,8 +49,8 @@ def wrap_document(body: str) -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Bitwarden Secrets Manager, a keyring bootstrap, and sm-run: credential delivery for local coding agents on Linux." />
-  <title>Practical credential delivery for local coding agents on Linux</title>
+  <meta name="description" content="OpenCode on Linux: a thin wrapper, Bitwarden Secrets Manager, and OPENAI_API_KEY injected only into that process." />
+  <title>OpenCode credential delivery with Bitwarden Secrets Manager</title>
   <link rel="stylesheet" href="assets/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>" />
 </head>
@@ -58,8 +58,8 @@ def wrap_document(body: str) -> str:
   <header class="site-header">
     <div class="wrap">
       <p class="eyebrow">Credential delivery</p>
-      <h1>Practical credential delivery for local coding agents on Linux</h1>
-      <p class="lede">Bitwarden SM · GNOME Keyring · <code>sm-run</code></p>
+      <h1>OpenCode credential delivery with Bitwarden Secrets Manager</h1>
+      <p class="lede">Aliases · <code>opencode-bws</code> · <code>OPENAI_API_KEY</code></p>
     </div>
   </header>
   <main class="wrap article">

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # debug_env_persistence.sh — diagnose why printenv shows VAR after removal from startup files.
-# Usage: ./debug_env_persistence.sh [VAR_NAME]  (default: JIRA_API_TOKEN)
+# Usage: ./debug_env_persistence.sh [VAR_NAME]  (default: OPENAI_API_KEY)
 # Does NOT print secret values - only presence + metadata.
 
 set -euo pipefail
 
-VAR="${1:-JIRA_API_TOKEN}"
+VAR="${1:-OPENAI_API_KEY}"
 REDACTED="[REDACTED]"
 
 mask_value() {

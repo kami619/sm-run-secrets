@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Bitwarden Secrets Manager, a keyring bootstrap, and sm-run: credential delivery for local coding agents on Linux." />
-  <title>Practical credential delivery for local coding agents on Linux</title>
+  <meta name="description" content="OpenCode on Linux: a thin wrapper, Bitwarden Secrets Manager, and OPENAI_API_KEY injected only into that process." />
+  <title>OpenCode credential delivery with Bitwarden Secrets Manager</title>
   <link rel="stylesheet" href="assets/style.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>" />
 </head>
@@ -12,15 +12,56 @@
   <header class="site-header">
     <div class="wrap">
       <p class="eyebrow">Credential delivery</p>
-      <h1>Practical credential delivery for local coding agents on Linux</h1>
-      <p class="lede">Bitwarden SM · GNOME Keyring · <code>sm-run</code></p>
+      <h1>OpenCode credential delivery with Bitwarden Secrets Manager</h1>
+      <p class="lede">Aliases · <code>opencode-bws</code> · <code>OPENAI_API_KEY</code></p>
     </div>
   </header>
   <main class="wrap article">
-    <p>Delete an <code>export JIRA_API_TOKEN=...</code> line from <code>~/.bashrc</code> and wait three days. Run <code>printenv</code> and the token is often still there.</p>
-<p>On Linux workstations running GNOME, login-time exports get captured into <code>systemd --user</code>. The session passes those variables into every new terminal long after you clean the file on disk. This gets risky fast when you run local coding agents and IDEs that inherit your entire session environment.</p>
-<p>Simply moving keys into a password manager does not fix session inheritance. You need credential delivery: one bootstrap identity on the workstation, and secrets fetched at runtime only for the processes that need them.</p>
-<p>This pattern uses Bitwarden Secrets Manager (SM), the <code>bws</code> CLI, and GNOME Keyring (<code>libsecret</code>) through a wrapper called <code>sm-run</code>. It works for any local agent, IDE, or CLI that reads standard environment variables.</p>
+    <p>This is a concrete setup for <a href="https://opencode.ai">OpenCode</a> on a Linux workstation: the interactive shell has two aliases, a thin wrapper starts the real binary, and Bitwarden Secrets Manager injects <code>OPENAI_API_KEY</code> into that process only.</p>
+<p>Delete an <code>export OPENAI_API_KEY=...</code> line from <code>~/.bashrc</code> and wait three days. Run <code>printenv</code> and the key is often still there. On GNOME, login-time exports are captured into <code>systemd --user</code> and passed into every new terminal after the file on disk is clean. OpenCode inherits that session if you start it from the shell, a desktop entry, or an alias that only execs the binary.</p>
+<p>Moving the key into a password manager does not fix inheritance. The workstation keeps one bootstrap identity. OpenCode receives the inference key at launch.</p>
+<h2 id="the-opencode-setup">The OpenCode setup</h2>
+<p>None of these hold the inference key. The key exists only as a Bitwarden secret name, and only inside the OpenCode process:</p>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~/.bashrc</code></td>
+<td>Aliases only: <code>opencode</code> and <code>ocs</code></td>
+</tr>
+<tr>
+<td><code>~/.local/bin/opencode-bws</code></td>
+<td><code>exec sm-run -- /usr/local/bin/opencode "$@"</code></td>
+</tr>
+<tr>
+<td><code>~/.local/bin/sm-run</code></td>
+<td>Keyring lookup, then <code>bws run --no-inherit-env</code></td>
+</tr>
+<tr>
+<td>Bitwarden SM project</td>
+<td>A secret whose <strong>name</strong> is <code>OPENAI_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>~/.config/creds/sm.env</code></td>
+<td>Keyring account and project id, mode <code>0600</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>opencode</code> is the normal launch. <code>ocs</code> is the same wrapper with OpenCode&rsquo;s <code>--standalone</code> flag. The flag is an argument to the OpenCode binary. <code>sm-run</code> does not interpret it.</p>
+<pre><code class="language-bash">alias opencode='~/.local/bin/opencode-bws'
+alias ocs='~/.local/bin/opencode-bws --standalone'
+</code></pre>
+<pre><code class="language-bash">#!/usr/bin/env bash
+# ~/.local/bin/opencode-bws
+# Absolute path: do not call `opencode` here.
+exec sm-run -- /usr/local/bin/opencode &quot;$@&quot;
+</code></pre>
+<p>Change <code>/usr/local/bin/opencode</code> if your install lives somewhere else. Do not point it at the alias.</p>
 <h2 id="what-this-solves-and-what-it-does-not">What this solves (and what it does not)</h2>
 <p>Security theatre is the gap between a threat model and daily habits. <code>printenv | grep</code> rituals, or injecting an entire vault project into one IDE for a week, do not keep secrets safe. Any process running as your user can also read an unlocked GNOME Keyring with <code>secret-tool lookup</code>.</p>
 <table>
@@ -54,9 +95,9 @@
 <ol>
 <li><strong>Bootstrap.</strong> Store one Bitwarden SM machine-account token (<code>0....</code>) in GNOME Keyring. Never put it in <code>~/.bashrc</code>.</li>
 <li><strong>Scope.</strong> Group secrets into small SM projects by capability. <code>bws run</code> injects every secret from a project into the child process. Keep projects small.</li>
-<li><strong>Delivery.</strong> Launch tools through <code>sm-run</code>, which calls <code>bws run --no-inherit-env</code>. The parent shell stays clean, and stale <code>systemd --user</code> exports do not leak into the child.</li>
+<li><strong>Delivery.</strong> <code>opencode-bws</code> calls <code>sm-run</code>, which calls <code>bws run --no-inherit-env</code> and then <code>/usr/local/bin/opencode</code>. The parent shell stays clean. A leftover <code>OPENAI_API_KEY</code> in <code>systemd --user</code> is not copied into OpenCode.</li>
 </ol>
-<p>On <code>bws</code> 2.1.x, project keys such as <code>JIRA_API_TOKEN</code> appear in the child process. <code>BWS_ACCESS_TOKEN</code> does not: the CLI consumes the bootstrap token and does not pass it down.</p>
+<p>On <code>bws</code> 2.1.x the child sees project secrets such as <code>OPENAI_API_KEY</code>. It does not see <code>BWS_ACCESS_TOKEN</code>. The CLI consumes the bootstrap token and does not pass it down. <code>sm-run</code> sets that token with <code>env</code> for the <code>bws</code> process only. The OpenCode wrapper must not <code>export BWS_ACCESS_TOKEN</code>.</p>
 <h2 id="containment-rules-that-matter">Containment rules that matter</h2>
 <p>Fixing session inheritance is only half the job. A long-lived agent pointed at a large secret project still holds every key in process memory and in agent context.</p>
 <ul>
@@ -120,18 +161,28 @@ exec env BWS_ACCESS_TOKEN=&quot;$token&quot; \
 <p>To run <code>bws</code> admin commands without exporting the token into the session, add this to <code>~/.bashrc</code>:</p>
 <pre><code class="language-bash">bws() { BWS_ACCESS_TOKEN=&quot;$(secret-tool lookup service bws account laptop-agents)&quot; command bws &quot;$@&quot;; }
 </code></pre>
-<h2 id="daily-usage-and-debugging">Daily usage and debugging</h2>
-<pre><code class="language-bash"># Child sees project env; parent does not
-sm-run -- your-agent-or-ide &quot;$@&quot;
+<h2 id="wire-the-aliases">Wire the aliases</h2>
+<pre><code class="language-bash">chmod +x ~/.local/bin/sm-run ~/.local/bin/opencode-bws
+</code></pre>
+<p>Put only the aliases in <code>~/.bashrc</code>. Do not export <code>OPENAI_API_KEY</code> or <code>BWS_ACCESS_TOKEN</code> there.</p>
+<p>A desktop launcher does not expand shell aliases. Set <code>Exec=</code> to <code>/home/you/.local/bin/opencode-bws</code>, not to <code>opencode</code>.</p>
+<pre><code class="language-bash">opencode
+ocs
 
-# Quick sanity check
-sm-run -- bash -c 'test -n &quot;${JIRA_API_TOKEN:-}&quot; &amp;&amp; echo child: ok'
-printenv JIRA_API_TOKEN || echo &quot;parent: unset (expected)&quot;
+# Presence check. This does not print the key.
+sm-run -- bash -c 'test -n &quot;${OPENAI_API_KEY:-}&quot; &amp;&amp; echo child: ok'
+printenv OPENAI_API_KEY || echo &quot;parent: unset (expected)&quot;
 </code></pre>
-<p>To launch an IDE from a desktop menu, point the <code>.desktop</code> file <code>Exec=</code> line at a small wrapper:</p>
-<pre><code class="language-bash">#!/usr/bin/env bash
-exec sm-run -- /path/to/your-ide &quot;$@&quot;
-</code></pre>
+<h2 id="constraints-specific-to-this-opencode-setup">Constraints specific to this OpenCode setup</h2>
+<p>These are the ways the setup fails while still looking installed.</p>
+<p><strong>The Bitwarden secret name is the environment variable.</strong> <code>bws run</code> exports each secret under its vault name. OpenCode reads <code>OPENAI_API_KEY</code> for model access. A secret stored as a private nickname is injected under that nickname, and OpenCode never sees a key. Rename the secret in the vault. Do not rename it in the wrapper.</p>
+<p><strong>The alias exists only in interactive bash.</strong> <code>alias opencode=...</code> does not apply to desktop <code>Exec=</code> lines, <code>systemd --user</code> units, or scripts. Those must call <code>~/.local/bin/opencode-bws</code> by path. A bash script also does not expand aliases unless <code>expand_aliases</code> is on, so the wrapper is a separate program, not a second copy of the alias.</p>
+<p><strong>The wrapper must exec the OpenCode binary by absolute path.</strong> <code>~/.local/bin</code> is often ahead of <code>/usr/local/bin</code> on <code>PATH</code>. If this wrapper is ever named <code>opencode</code>, or another <code>opencode</code> shim appears earlier on <code>PATH</code>, a bare <code>exec opencode</code> loops or starts the wrong program. <code>/usr/local/bin/opencode</code> avoids both. The wrapper file stays <code>opencode-bws</code> so it does not shadow the binary.</p>
+<p><strong><code>--standalone</code> is forwarded, not handled by <code>sm-run</code>.</strong> <code>ocs</code> expands to <code>opencode-bws --standalone</code>. The wrapper runs <code>sm-run -- /usr/local/bin/opencode --standalone</code>. The <code>--</code> stops <code>sm-run</code> from parsing later flags. OpenCode receives <code>--standalone</code>.</p>
+<p><strong>Do not export the bootstrap token in the wrapper.</strong> <code>export BWS_ACCESS_TOKEN=...</code> puts the machine-account token in the wrapper process and relies on <code>bws</code> to strip it. <code>sm-run</code> passes the token only on the <code>bws</code> command (<code>env BWS_ACCESS_TOKEN=... bws run ...</code>). On <code>bws</code> 2.1.x the OpenCode process does not receive <code>BWS_ACCESS_TOKEN</code>. Keep it that way. Do not hardcode the token or the project id in <code>opencode-bws</code>; the project id lives in <code>sm.env</code>.</p>
+<p><strong><code>--no-inherit-env</code> is required for OpenCode, not optional.</strong> Without it, <code>bws run</code> copies the parent environment and then adds the project secrets. An old <code>OPENAI_API_KEY</code> still sitting in the shell or in <code>systemd --user</code> is then visible to OpenCode beside, or instead of, the vault value. <code>sm-run</code> passes <code>--no-inherit-env</code> so OpenCode gets the project secrets and not the session leftovers.</p>
+<p><strong>The project is the permission boundary.</strong> <code>bws run</code> injects every secret in the project. The project OpenCode uses should contain the model keys that agent is supposed to have, not unrelated admin credentials. Adding a secret later widens the next OpenCode launch automatically.</p>
+<p><strong>Rotation does not update a running OpenCode.</strong> Edit the secret in the vault, then quit and start <code>opencode</code> again. The process keeps the environment it was given.</p>
 <p>When debugging, do not print secret values into scrollback. <code>secret-tool search service bws</code> prints the token in plain text. Check length instead:</p>
 <pre><code class="language-bash">bws secret list &quot;&lt;your-project-uuid&gt;&quot;
 bws secret get &quot;&lt;secret-uuid&gt;&quot; --output json | jq -r '.value | length'
@@ -139,12 +190,12 @@ secret-tool lookup service bws account laptop-agents | wc -c
 </code></pre>
 <h2 id="cleaning-up-old-systemd-ghosts">Cleaning up old systemd ghosts</h2>
 <p>If tokens were exported from <code>~/.bashrc</code> at login, the current GNOME session can still hold them in <code>systemd --user</code>. Clear them once during migration:</p>
-<pre><code class="language-bash">systemctl --user unset-environment JIRA_API_TOKEN MY_API_KEY
-dbus-update-activation-environment --unset=JIRA_API_TOKEN 2&gt;/dev/null || true
-unset JIRA_API_TOKEN MY_API_KEY
+<pre><code class="language-bash">systemctl --user unset-environment OPENAI_API_KEY
+dbus-update-activation-environment --unset=OPENAI_API_KEY 2&gt;/dev/null || true
+unset OPENAI_API_KEY
 </code></pre>
 <p>Confirm the session is clean without printing values:</p>
-<pre><code class="language-bash">systemctl --user show-environment | grep -E 'JIRA|MY_' || echo &quot;systemd: clean&quot;
+<pre><code class="language-bash">systemctl --user show-environment | grep OPENAI_API_KEY || echo &quot;systemd: clean&quot;
 </code></pre>
 <p>For a one-time, redacted walk of the shell, <code>/proc</code>, and startup files, use <a href="files/debug_env_persistence.sh">debug_env_persistence.sh</a>. That is a migration aid, not a daily control.</p>
 <h2 id="secret-lifecycle">Secret lifecycle</h2>
@@ -250,10 +301,13 @@ unset JIRA_API_TOKEN MY_API_KEY
 <p>Do not share a laptop keyring setup across a team. When CI or shared environments show up, move them to OIDC workload identity or Vault so credentials are short-lived and access is audited. Use SOPS when the thing in git is encrypted config, and keep API keys in a secrets manager.</p>
 <h2 id="common-mistakes">Common mistakes</h2>
 <ul>
-<li><strong>One project for every key.</strong> Every <code>sm-run</code> consumer receives the whole project. Scope projects to a task or trust zone.</li>
-<li><strong><code>eval</code> or <code>secret get --output env</code> in an interactive shell.</strong> Secrets land back in the parent session. Run the process under <code>sm-run</code>.</li>
-<li><strong><code>export BWS_ACCESS_TOKEN</code> in the profile.</strong> The bootstrap token becomes session-wide. Look it up per invocation.</li>
-<li><strong>Treating child isolation as exfiltration protection.</strong> An authorized agent can use what you injected. Isolate untrusted agents, and split read and write access across machine accounts and projects.</li>
+<li><strong>Naming the vault secret anything but <code>OPENAI_API_KEY</code>.</strong> OpenCode will not map a private name onto its OpenAI provider.</li>
+<li><strong>Calling <code>opencode</code> from the wrapper or from a <code>.desktop</code> file.</strong> The alias is interactive-only, and a PATH lookup can hit the wrapper instead of <code>/usr/local/bin/opencode</code>.</li>
+<li><strong><code>export BWS_ACCESS_TOKEN</code> or <code>export OPENAI_API_KEY</code> in <code>~/.bashrc</code> or in <code>opencode-bws</code>.</strong> The first spreads the bootstrap token. The second puts the inference key back in the session <code>sm-run</code> is trying to keep clean.</li>
+<li><strong>Dropping <code>--no-inherit-env</code>.</strong> Session leftovers are merged into OpenCode.</li>
+<li><strong>One SM project for every key.</strong> Every OpenCode launch receives the whole project.</li>
+<li><strong><code>eval</code> or <code>secret get --output env</code> in the interactive shell.</strong> Secrets land back in the parent session.</li>
+<li><strong>Treating child isolation as exfiltration protection.</strong> OpenCode can use the key you injected. Isolate an untrusted agent in another user or a VM, and split read and write access across machine accounts and projects.</li>
 </ul>
 <h2 id="downloads">Downloads</h2>
 <table>

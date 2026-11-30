@@ -1,6 +1,6 @@
-# Practical credential delivery for local coding agents on Linux
+# OpenCode credential delivery with Bitwarden Secrets Manager
 
-Static guide and scripts for **Bitwarden Secrets Manager** + **GNOME Keyring** + [`sm-run`](docs/files/sm-run.sh) on Linux.
+Static guide for launching [OpenCode](https://opencode.ai) through a thin wrapper so `OPENAI_API_KEY` is injected only into that process. Uses **Bitwarden Secrets Manager**, **GNOME Keyring**, and [`sm-run`](docs/files/sm-run.sh).
 
 ## Read online
 
